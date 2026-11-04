@@ -1,4 +1,4 @@
-# Byte-compiled / optimized / DLL files
+﻿# Byte-compiled / optimized / DLL files
 __pycache__/
 .idea/
 *.py[cod]
@@ -155,7 +155,6 @@ tmp
 .DS_Store
 main/xiaozhi-server/data
 main/xiaozhi-server/.claude
-.trae
 
 main/manager-web/node_modules
 .config.yaml

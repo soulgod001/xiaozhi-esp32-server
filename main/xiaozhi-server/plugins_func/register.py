@@ -1,4 +1,4 @@
-"""
+﻿"""
 向后兼容模块 - plugins_func.register
 
 此模块提供向后兼容，实际从 plugins.register 导入
