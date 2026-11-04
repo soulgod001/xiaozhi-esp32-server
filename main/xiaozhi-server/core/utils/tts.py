@@ -32,6 +32,17 @@ punctuation_set = {
 
 def create_instance(class_name, *args, **kwargs):
     # 创建TTS实例
+    # ---- 步骤1: 优先从插件注册表中查找 ----
+    try:
+        from plugins.register import provider_registry
+        if class_name in provider_registry.get("tts", {}):
+            cls = provider_registry["tts"][class_name]
+            logger.info(f"使用插件提供的TTS实现: {class_name} -> {cls.__name__}")
+            return cls(*args, **kwargs)
+    except Exception as e:
+        logger.warning(f"从插件注册表加载TTS {class_name} 失败，回退内置实现: {e}")
+
+    # ---- 步骤2: 原有内置路径加载 ----
     if os.path.exists(os.path.join('core', 'providers', 'tts', f'{class_name}.py')):
         lib_name = f'core.providers.tts.{class_name}'
         if lib_name not in sys.modules:
@@ -130,16 +141,16 @@ class MarkdownCleaner:
         """
         主入口方法：依序执行所有正则，移除或替换 Markdown 元素
         """
-        # 检查文本是否全为英文和基本标点符号
-        if text and all((c.isascii() or c.isspace() or c in punctuation_set) for c in text):
-            # 保留原始空格，直接返回
-            return text
-
         for regex, replacement in MarkdownCleaner.REGEXES:
             text = regex.sub(replacement, text)
 
         # 去除emoji表情
         text = check_emoji(text)
+
+        # 检查文本是否全为英文和基本标点符号
+        if text and all((c.isascii() or c.isspace() or c in punctuation_set) for c in text):
+            # 保留原始空格，直接返回
+            return text
 
         return text.strip()
 

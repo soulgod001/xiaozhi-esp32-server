@@ -10,6 +10,7 @@ from core.http_server import SimpleHttpServer
 from core.websocket_server import WebSocketServer
 from core.utils.util import check_ffmpeg_installed
 from core.utils.gc_manager import get_gc_manager
+from core.handle.helloHandle import preheat_wakeup_audio_cache
 
 TAG = __name__
 logger = setup_logging()
@@ -45,7 +46,7 @@ async def monitor_stdin():
 
 async def main():
     check_ffmpeg_installed()
-    config = load_config()
+    config = await load_config()
 
     # auth_key优先级：配置文件server.auth_key > manager-api.secret > 自动生成
     # auth_key用于jwt认证，比如视觉分析接口的jwt认证、ota接口的token生成与websocket认证
@@ -63,6 +64,9 @@ async def main():
 
     # 添加 stdin 监控任务
     stdin_task = asyncio.create_task(monitor_stdin())
+
+    # 预热唤醒词音频编码缓存，让首条连接就命中
+    asyncio.create_task(preheat_wakeup_audio_cache())
 
     # 启动全局GC管理器（5分钟清理一次）
     gc_manager = get_gc_manager(interval_seconds=300)
@@ -116,7 +120,7 @@ async def main():
         "=======上面的地址是websocket协议地址，请勿用浏览器访问======="
     )
     logger.bind(tag=TAG).info(
-        "如想测试websocket请用谷歌浏览器打开test目录下的test_page.html"
+        "如想测试websocket请启动digital-human模块，打开浏览器交互测试"
     )
     logger.bind(tag=TAG).info(
         "=============================================================\n"

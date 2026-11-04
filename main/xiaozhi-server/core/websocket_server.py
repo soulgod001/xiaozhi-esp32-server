@@ -42,7 +42,7 @@ TAG = __name__
 class WebSocketServer:
     def __init__(self, config: dict):
         self.config = config
-        self.logger = setup_logging()
+        self.logger = setup_logging(config)
         self.config_lock = asyncio.Lock()
         modules = initialize_modules(
             self.logger,
@@ -74,7 +74,11 @@ class WebSocketServer:
         port = int(server_config.get("port", 8000))
 
         async with websockets.serve(
-            self._handle_connection, host, port, process_request=self._http_response
+            self._handle_connection,
+            host,
+            port,
+            process_request=self._http_response,
+            ping_interval=None,
         ):
             await asyncio.Future()
 
@@ -93,7 +97,7 @@ class WebSocketServer:
             parsed_url = urlparse(request_path)
             query_params = parse_qs(parsed_url.query)
             if "device-id" not in query_params:
-                await websocket.send("端口正常，如需测试连接，请使用test_page.html")
+                await websocket.send("端口正常，如需测试连接，请启动digital-human测试")
                 await websocket.close()
                 return
             else:
@@ -123,6 +127,10 @@ class WebSocketServer:
             self._intent,
             self,  # 传入server实例
         )
+
+        # 插件已在 connection.py 的 handle_connection 中通过 register_plugins_to_conn 注册
+        # 此处无需重复注册，保持向后兼容
+        
         try:
             await handler.handle_connection(websocket)
         except Exception as e:
