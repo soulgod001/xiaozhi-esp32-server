@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from core.connection import ConnectionHandler
-from core.utils.util import audio_to_data
+from core.utils.util import audio_to_conn_data
 from core.handle.abortHandle import handleAbortMessage
 from core.handle.intentHandler import handle_user_intent
 from core.utils.output_counter import check_device_output_limit
@@ -42,7 +42,8 @@ async def resume_vad_detection(conn: "ConnectionHandler"):
     conn.just_woken_up = False
 
 
-async def startToChat(conn: "ConnectionHandler", text):
+async def startToChat(conn: "ConnectionHandler", text, speaker=None):
+    """speaker: 本轮声纹身份快照，随调用链传递。"""
     # 检查输入是否是JSON格式（包含说话人信息）
     speaker_name = None
     actual_text = text
@@ -71,11 +72,8 @@ async def startToChat(conn: "ConnectionHandler", text):
         # 如果解析失败，继续使用原始文本
         pass
 
-    # 保存说话人信息到连接对象
-    if speaker_name:
-        conn.current_speaker = speaker_name
-    else:
-        conn.current_speaker = None
+    # 说话人名供提示词注入；声纹身份走 speaker 快照，不挂连接
+    conn.current_speaker = speaker_name
 
     if conn.need_bind:
         await check_bind_device(conn)
@@ -94,7 +92,7 @@ async def startToChat(conn: "ConnectionHandler", text):
         await handleAbortMessage(conn)
 
     # 首先进行意图分析，使用实际文本内容
-    intent_handled = await handle_user_intent(conn, actual_text)
+    intent_handled = await handle_user_intent(conn, actual_text, speaker=speaker)
 
     if intent_handled:
         # 如果意图已被处理，不再进行聊天
@@ -128,7 +126,7 @@ async def startToChat(conn: "ConnectionHandler", text):
         processed_text = result
 
     # 意图未被处理且插件未拦截，继续常规聊天流程
-    conn.executor.submit(conn.chat, processed_text)
+    conn.executor.submit(conn.chat, processed_text, depth=0, speaker=speaker)
 
 
 async def no_voice_close_connect(conn: "ConnectionHandler", have_voice):
@@ -164,8 +162,8 @@ async def max_out_size(conn: "ConnectionHandler"):
     text = "不好意思，我现在有点事情要忙，明天这个时候我们再聊，约好了哦！明天不见不散，拜拜！"
     await send_stt_message(conn, text)
     file_path = "config/assets/max_output_size.wav"
-    opus_packets = await audio_to_data(file_path)
-    conn.tts.tts_audio_queue.put((SentenceType.LAST, opus_packets, text))
+    audio_packets = await audio_to_conn_data(conn, file_path)
+    conn.tts.tts_audio_queue.put((SentenceType.LAST, audio_packets, text))
     conn.close_after_chat = True
 
 
@@ -183,15 +181,15 @@ async def check_bind_device(conn: "ConnectionHandler"):
 
         # 播放提示音
         music_path = "config/assets/bind_code.wav"
-        opus_packets = await audio_to_data(music_path)
-        conn.tts.tts_audio_queue.put((SentenceType.FIRST, opus_packets, text))
+        audio_packets = await audio_to_conn_data(conn, music_path)
+        conn.tts.tts_audio_queue.put((SentenceType.FIRST, audio_packets, text))
 
         # 逐个播放数字
         for i in range(6):  # 确保只播放6位数字
             try:
                 digit = conn.bind_code[i]
                 num_path = f"config/assets/bind_code/{digit}.wav"
-                num_packets = await audio_to_data(num_path)
+                num_packets = await audio_to_conn_data(conn, num_path)
                 conn.tts.tts_audio_queue.put((SentenceType.MIDDLE, num_packets, None))
             except Exception as e:
                 conn.logger.bind(tag=TAG).error(f"播放数字音频失败: {e}")
@@ -203,5 +201,5 @@ async def check_bind_device(conn: "ConnectionHandler"):
         text = f"没有找到该设备的版本信息，请正确配置 OTA地址，然后重新编译固件。"
         await send_stt_message(conn, text)
         music_path = "config/assets/bind_not_found.wav"
-        opus_packets = await audio_to_data(music_path)
-        conn.tts.tts_audio_queue.put((SentenceType.LAST, opus_packets, text))
+        audio_packets = await audio_to_conn_data(conn, music_path)
+        conn.tts.tts_audio_queue.put((SentenceType.LAST, audio_packets, text))

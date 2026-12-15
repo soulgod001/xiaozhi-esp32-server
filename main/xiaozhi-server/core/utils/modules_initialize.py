@@ -132,9 +132,11 @@ def initialize_modules(
             modules["asr"] = cache_manager.get(CacheType.CONFIG, key=f"module:{select_asr_module}", namespace="ASR")
         else:
             modules["asr"] = initialize_asr(config)
-            cache_manager.set(CacheType.CONFIG, key=f"config:{select_asr_module}", value=config["ASR"][select_asr_module], namespace="ASR")
-            cache_manager.set(CacheType.CONFIG, key=f"module:{select_asr_module}", value=modules["asr"], namespace="ASR")
-        logger.bind(tag=TAG).info(f"初始化组件: asr成功 {select_asr_module}")
+            if modules["asr"] is not None:
+                cache_manager.set(CacheType.CONFIG, key=f"config:{select_asr_module}", value=config["ASR"][select_asr_module], namespace="ASR")
+                cache_manager.set(CacheType.CONFIG, key=f"module:{select_asr_module}", value=modules["asr"], namespace="ASR")
+        if modules["asr"] is not None:
+            logger.bind(tag=TAG).info(f"初始化组件: asr成功 {select_asr_module}")
     return modules
 
 
@@ -167,7 +169,12 @@ def initialize_asr(config):
         config["ASR"][select_asr_module],
         str(config.get("delete_audio", True)).lower() in ("true", "1", "yes"),
     )
-    logger.bind(tag=TAG).info("ASR模块初始化完成")
+    if new_asr is None:
+        logger.bind(tag=TAG).error(
+            f"ASR模块初始化未完成（可用内存不足），{select_asr_module} 本次不可用"
+        )
+    else:
+        logger.bind(tag=TAG).info("ASR模块初始化完成")
     return new_asr
 
 
